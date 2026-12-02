@@ -32,7 +32,7 @@ jobs:
           LM_REPO="https://${GH}/ggml-org/llama.cpp.git"
 
           pick_tag() {
-            git ls-remote --tags --refs "$1" "refs/tags/$2" | awk -F/ '{print $3}' | grep -vE 'rc|a|b|dev' | sort -V | head -n 1
+            git ls-remote --tags --refs "$1" "refs/tags/$2" "refs/tags/v$2" | awk -F/ '{print $3}' | grep -vE 'rc|a|b|dev' | sort -V | head -n 1
           }
 
           clone_sparse() {
@@ -46,13 +46,13 @@ jobs:
           }
 
           # 1. Baidu PaddlePaddle (5 milestones)
-          T_PD010=$(pick_tag "$PD_REPO" "v0.10*")
+          T_PD010=$(pick_tag "$PD_REPO" "0.10*")
           clone_sparse "$PD_REPO" "$T_PD010" "paddle-v0.10" paddle/math paddle/gserver/layers paddle/cuda/include
-          T_PD14=$(pick_tag "$PD_REPO" "v1.4.*")
+          T_PD14=$(pick_tag "$PD_REPO" "1.4.*")
           clone_sparse "$PD_REPO" "$T_PD14" "paddle-v1.4" paddle/fluid/framework paddle/fluid/memory
-          T_PD20=$(pick_tag "$PD_REPO" "v2.0.*")
+          T_PD20=$(pick_tag "$PD_REPO" "2.0.*")
           clone_sparse "$PD_REPO" "$T_PD20" "paddle-v2.0" paddle/fluid/imperative paddle/fluid/framework
-          T_PD26=$(pick_tag "$PD_REPO" "v2.6.*")
+          T_PD26=$(pick_tag "$PD_REPO" "2.6.*")
           clone_sparse "$PD_REPO" "$T_PD26" "paddle-v2.6" paddle/pir paddle/phi/core paddle/cinn/hlir
           git clone --depth 1 --filter=blob:none --sparse "$PD_REPO" "/tmp/repos/paddle-latest"
           git -C "/tmp/repos/paddle-latest" sparse-checkout set --no-cone paddle/pir paddle/phi/core
@@ -75,9 +75,9 @@ jobs:
           git -C "/tmp/repos/brpc-latest" sparse-checkout set --no-cone src/bthread src/brpc src/butil
 
           # 4. Baidu Apollo (4 milestones)
-          T_AP1=$(pick_tag "$AP_REPO" "v1.0*")
+          T_AP1=$(pick_tag "$AP_REPO" "1.0*")
           clone_sparse "$AP_REPO" "$T_AP1" "apollo-v1.0" modules/control modules/canbus
-          for pair in "apollo-v3.5:v3.5.*" "apollo-v7.0:v7.0.*"; do
+          for pair in "apollo-v3.5:3.5.*" "apollo-v7.0:7.0.*"; do
             DIR="${pair%%:*}"; PAT="${pair##*:}"; TAG=$(pick_tag "$AP_REPO" "$PAT")
             clone_sparse "$AP_REPO" "$TAG" "$DIR" cyber modules/planning modules/perception
           done
@@ -103,8 +103,8 @@ jobs:
           git -C "/tmp/repos/tesseract-latest" sparse-checkout set --no-cone src/api src/lstm src/arch src/ccmain
 
           # 7. Ultralytics YOLO (4 milestones)
-          for pair in "yolo-v8.0:v8.0.0" "yolo-v8.1:v8.1.0" "yolo-v8.3:v8.3.0"; do
-            DIR="${pair%%:*}"; TAG="${pair##*:}"
+          for pair in "yolo-v8.0:8.0.*" "yolo-v8.1:8.1.*" "yolo-v8.3:8.3.*"; do
+            DIR="${pair%%:*}"; PAT="${pair##*:}"; TAG=$(pick_tag "$YL_REPO" "$PAT")
             clone_sparse "$YL_REPO" "$TAG" "$DIR" ultralytics/nn ultralytics/engine ultralytics/models
           done
           git clone --depth 1 --filter=blob:none --sparse "$YL_REPO" "/tmp/repos/yolo-latest"
