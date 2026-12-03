@@ -1,77 +1,159 @@
-
-name: Build and Deploy Baidu Vision OCR Explorer
+name: Build and Deploy GPT-1 FlashAttn Offload Baidu Vision Mega Explorer
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [ main ]
 
 permissions:
   contents: read
   pages: write
   id-token: write
 
-concurrency:
-  group: github-pages
-  cancel-in-progress: false
-
 jobs:
-  build:
+  build-and-deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-
     steps:
-      - name: Checkout project
+      - name: Checkout script repository
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
-
-      # Repository acquisition must populate ./repos.
-      # Keep your verified checkout/sparse-checkout stage here.
-      - name: Verify repository checkouts
+      - name: Sparse-checkout 42 GPT-1, CUDA, Offload, Baidu & Vision Milestones
         run: |
-          if [ ! -d "./repos" ]; then
-            echo "::error::Repository checkouts missing."
-            echo "Populate ./repos using the repository acquisition stage."
-            exit 1
-          fi
+          mkdir -p /tmp/repos
+          GH="github.com"
+          GPT1_REPO="https://${GH}/openai/finetune-transformer-lm.git"
+          GPT2_REPO="https://${GH}/openai/gpt-2.git"
+          LLMC_REPO="https://${GH}/karpathy/llm.c.git"
+          FA_REPO="https://${GH}/Dao-AILab/flash-attention.git"
+          DS_REPO="https://${GH}/microsoft/DeepSpeed.git"
+          AC_REPO="https://${GH}/huggingface/accelerate.git"
+          AL_REPO="https://${GH}/lyogavin/airllm.git"
+          LM_REPO="https://${GH}/ggml-org/llama.cpp.git"
+          PD_REPO="https://${GH}/PaddlePaddle/Paddle.git"
+          OCR_REPO="https://${GH}/PaddlePaddle/PaddleOCR.git"
+          BR_REPO="https://${GH}/apache/brpc.git"
+          AP_REPO="https://${GH}/ApolloAuto/apollo.git"
+          MU_REPO="https://${GH}/ArtifexSoftware/mupdf.git"
+          TS_REPO="https://${GH}/tesseract-ocr/tesseract.git"
+          YL_REPO="https://${GH}/ultralytics/ultralytics.git"
 
-      - name: Validate Python syntax
-        run: |
-          python -m py_compile build_html.py
+          pick_tag() {
+            git ls-remote --tags --refs "$1" | awk -F/ '{print $3}' | grep -E "$2" | grep -vE 'rc|alpha|beta|dev|\^' | sort -V | head -n 1
+          }
 
-      - name: Build source explorer
-        run: |
-          python build_html.py ./repos ./site
+          clone_sparse() {
+            local REPO="$1" TAG="$2" DEST="$3"; shift 3
+            if [ -z "$TAG" ]; then
+              echo "Skipping empty tag for $DEST"
+              return 0
+            fi
+            git clone --depth 1 --filter=blob:none --sparse --branch "$TAG" "$REPO" "/tmp/repos/$DEST"
+            git -C "/tmp/repos/$DEST" sparse-checkout set --no-cone "$@"
+          }
+          # 1. OpenAI GPT-1, GPT-2 & Karpathy llm.c (4 milestones)
+          git clone --depth 1 "$GPT1_REPO" "/tmp/repos/gpt1-2018"
+          git clone --depth 1 "$GPT2_REPO" "/tmp/repos/gpt2-2019"
+          git clone --depth 1 --filter=blob:none --sparse "$LLMC_REPO" "/tmp/repos/llmc-2024"
+          git -C "/tmp/repos/llmc-2024" sparse-checkout set --no-cone train_gpt2.c train_gpt2.cu llmc
+          git clone --depth 1 --filter=blob:none --sparse "$LLMC_REPO" "/tmp/repos/llmc-latest"
+          git -C "/tmp/repos/llmc-latest" sparse-checkout set --no-cone train_gpt2.c train_gpt2.cu llmc
 
-      - name: Verify generated website
+          # 2. FlashAttention-2 & FlashAttention-3 (2 milestones)
+          T_FA2=$(pick_tag "$FA_REPO" '^v2\.5\.')
+          clone_sparse "$FA_REPO" "$T_FA2" "flashattn-v2" flash_attn csrc/flash_attn/flash_api.cpp csrc/flash_attn/src
+          git clone --depth 1 --filter=blob:none --sparse "$FA_REPO" "/tmp/repos/flashattn-latest"
+          git -C "/tmp/repos/flashattn-latest" sparse-checkout set --no-cone flash_attn hopper/flash_api.cpp hopper/instantiations
+
+          # 3. DeepSpeed ZeRO-Offload, HF Accelerate, AirLLM & llama.cpp (7 milestones)
+          T_DS05=$(pick_tag "$DS_REPO" '^v0\.5\.')
+          clone_sparse "$DS_REPO" "$T_DS05" "deepspeed-v0.5" deepspeed/runtime/zero deepspeed/ops
+          git clone --depth 1 --filter=blob:none --sparse "$DS_REPO" "/tmp/repos/deepspeed-latest"
+          git -C "/tmp/repos/deepspeed-latest" sparse-checkout set --no-cone deepspeed/runtime/zero deepspeed/runtime/swap_tensor
+
+          git clone --depth 1 --filter=blob:none --sparse "$AC_REPO" "/tmp/repos/accelerate-latest"
+          git -C "/tmp/repos/accelerate-latest" sparse-checkout set --no-cone src/accelerate
+
+          git clone --depth 1 --filter=blob:none --sparse "$AL_REPO" "/tmp/repos/airllm-latest"
+          git -C "/tmp/repos/airllm-latest" sparse-checkout set --no-cone air_llm
+
+          T_LM1=$(pick_tag "$LM_REPO" '^b15')
+          clone_sparse "$LM_REPO" "$T_LM1" "llamacpp-b1500" llama.cpp ggml.c ggml.h k_quants.c k_quants.h
+          T_LM3=$(pick_tag "$LM_REPO" '^b35')
+          clone_sparse "$LM_REPO" "$T_LM3" "llamacpp-b3500" src ggml/src
+          git clone --depth 1 --filter=blob:none --sparse "$LM_REPO" "/tmp/repos/llamacpp-latest"
+          git -C "/tmp/repos/llamacpp-latest" sparse-checkout set --no-cone src ggml/src
+
+          # 4. Baidu PaddlePaddle Full C++/CUDA/PIR/CINN (5 milestones)
+          T_PD010=$(pick_tag "$PD_REPO" '^v?0\.10')
+          clone_sparse "$PD_REPO" "$T_PD010" "paddle-v0.10" paddle/math paddle/gserver/layers paddle/cuda/include
+          T_PD14=$(pick_tag "$PD_REPO" '^v?1\.4\.')
+          clone_sparse "$PD_REPO" "$T_PD14" "paddle-v1.4" paddle/fluid/framework paddle/fluid/memory
+          T_PD20=$(pick_tag "$PD_REPO" '^v?2\.0\.')
+          clone_sparse "$PD_REPO" "$T_PD20" "paddle-v2.0" paddle/fluid/imperative paddle/fluid/framework
+          T_PD26=$(pick_tag "$PD_REPO" '^v?2\.6\.')
+          clone_sparse "$PD_REPO" "$T_PD26" "paddle-v2.6" paddle/pir paddle/phi/core paddle/cinn/hlir paddle/cinn/backends
+          git clone --depth 1 --filter=blob:none --sparse "$PD_REPO" "/tmp/repos/paddle-latest"
+          git -C "/tmp/repos/paddle-latest" sparse-checkout set --no-cone paddle/pir paddle/phi/core paddle/phi/kernels/gpu paddle/cinn/backends
+          # 5. Baidu PaddleOCR (4 milestones)
+          for pair in "paddleocr-1.1:release/1.1" "paddleocr-2.5:release/2.5" "paddleocr-2.6:release/2.6"; do
+            DIR="${pair%%:*}"; BR="${pair##*:}"
+            git clone --depth 1 --filter=blob:none --sparse --branch "$BR" "$OCR_REPO" "/tmp/repos/$DIR"
+            git -C "/tmp/repos/$DIR" sparse-checkout set --no-cone tools/infer ppocr ppstructure deploy/cpp_infer
+          done
+          git clone --depth 1 --filter=blob:none --sparse "$OCR_REPO" "/tmp/repos/paddleocr-latest"
+          git -C "/tmp/repos/paddleocr-latest" sparse-checkout set --no-cone tools/infer ppocr ppstructure deploy/cpp_infer
+
+          # 6. Apache brpc (4 milestones)
+          for pair in "brpc-0.9.0:^0\.9\.0" "brpc-0.9.7:^0\.9\.7" "brpc-1.6.0:^1\.6\."; do
+            DIR="${pair%%:*}"; PAT="${pair##*:}"; TAG=$(pick_tag "$BR_REPO" "$PAT")
+            clone_sparse "$BR_REPO" "$TAG" "$DIR" src/bthread src/brpc src/butil
+          done
+          git clone --depth 1 --filter=blob:none --sparse "$BR_REPO" "/tmp/repos/brpc-latest"
+          git -C "/tmp/repos/brpc-latest" sparse-checkout set --no-cone src/bthread src/brpc src/butil
+
+          # 7. Baidu Apollo (4 milestones)
+          T_AP1=$(pick_tag "$AP_REPO" '^v?1\.0')
+          clone_sparse "$AP_REPO" "$T_AP1" "apollo-v1.0" modules/control modules/canbus
+          for pair in "apollo-v3.5:^v?3\.5\." "apollo-v7.0:^v?7\.0\."; do
+            DIR="${pair%%:*}"; PAT="${pair##*:}"; TAG=$(pick_tag "$AP_REPO" "$PAT")
+            clone_sparse "$AP_REPO" "$TAG" "$DIR" cyber modules/planning modules/perception
+          done
+          git clone --depth 1 --filter=blob:none --sparse "$AP_REPO" "/tmp/repos/apollo-latest"
+          git -C "/tmp/repos/apollo-latest" sparse-checkout set --no-cone cyber modules/planning modules/perception
+
+          # 8. MuPDF / PyMuPDF C Engine (4 milestones)
+          for pair in "mupdf-1.8:^1\.8" "mupdf-1.16:^1\.16\." "mupdf-1.22:^1\.22\."; do
+            DIR="${pair%%:*}"; PAT="${pair##*:}"; TAG=$(pick_tag "$MU_REPO" "$PAT")
+            clone_sparse "$MU_REPO" "$TAG" "$DIR" source/fitz source/pdf include/mupdf
+          done
+          git clone --depth 1 --filter=blob:none --sparse "$MU_REPO" "/tmp/repos/mupdf-latest"
+          git -C "/tmp/repos/mupdf-latest" sparse-checkout set --no-cone source/fitz source/pdf include/mupdf
+
+          # 9. Tesseract OCR & Ultralytics YOLO (8 milestones)
+          T_TS3=$(pick_tag "$TS_REPO" '^3\.04')
+          clone_sparse "$TS_REPO" "$T_TS3" "tesseract-3.04" api ccmain classify
+          for pair in "tesseract-4.0:^4\.0\." "tesseract-5.0:^5\.0\."; do
+            DIR="${pair%%:*}"; PAT="${pair##*:}"; TAG=$(pick_tag "$TS_REPO" "$PAT")
+            clone_sparse "$TS_REPO" "$TAG" "$DIR" src/api src/lstm src/arch src/ccmain
+          done
+          git clone --depth 1 --filter=blob:none --sparse "$TS_REPO" "/tmp/repos/tesseract-latest"
+          git -C "/tmp/repos/tesseract-latest" sparse-checkout set --no-cone src/api src/lstm src/arch src/ccmain
+
+          for pair in "yolo-v8.0:^v8\.0\." "yolo-v8.1:^v8\.1\." "yolo-v8.3:^v8\.3\."; do
+            DIR="${pair%%:*}"; PAT="${pair##*:}"; TAG=$(pick_tag "$YL_REPO" "$PAT")
+            clone_sparse "$YL_REPO" "$TAG" "$DIR" ultralytics/nn ultralytics/engine ultralytics/models
+          done
+          git clone --depth 1 --filter=blob:none --sparse "$YL_REPO" "/tmp/repos/yolo-latest"
+          git -C "/tmp/repos/yolo-latest" sparse-checkout set --no-cone ultralytics/nn ultralytics/engine ultralytics/models
+
+      - name: Generate Multi-Version Clickable HTML
         run: |
-          test -s ./site/index.html
-          echo "Generated website:"
-          du -sh ./site
-          find ./site -name '*.html' | wc -l
+          python3 build_html.py /tmp/repos /tmp/site
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ./site
+          path: /tmp/site
 
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-
-    steps:
-      - name: Deploy website
-        id: deployment
+      - name: Deploy to GitHub Pages
         uses: actions/deploy-pages@v4
